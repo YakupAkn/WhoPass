@@ -1,8 +1,9 @@
-# Sürüm yayınlama: "v1.3.0" gibi bir etiket gönderince Windows'ta derler ve
-# GitHub Releases'e yükler. Açılış sayfası (docs/index.html) dosyaları bu sabit
+# Sürüm yayınlama: "v1.4.0" gibi bir etiket gönderince Windows'ta derler ve
+# GitHub Releases'e yükler. Açıklama surumler/<etiket>.md dosyasından alınır
+# (ör. surumler/v1.4.0.md); dosya yoksa commit listesinden otomatik yazılır. Açılış sayfası (docs/index.html) dosyaları bu sabit
 # adlarla bulur, bu yüzden adları değiştirirsen docs/index.html'deki PAKETLER'i de güncelle.
 #
-#   git tag v1.3.0 && git push origin v1.3.0
+#   git tag v1.4.0 && git push origin v1.4.0
 #
 # Elle tetiklemek için: Actions > Release > Run workflow (yalnızca derler, yayınlamaz).
 name: Release
@@ -60,9 +61,19 @@ jobs:
           name: whopass-windows
           path: out/*
 
+      - name: Sürüm açıklaması
+        if: startsWith(github.ref, 'refs/tags/')
+        id: notlar
+        shell: pwsh
+        run: |
+          $f = "surumler/${{ github.ref_name }}.md"
+          if (Test-Path $f) { "yol=$f" >> $env:GITHUB_OUTPUT } else { Write-Host "$f yok, otomatik açıklama kullanılacak" }
+
       - name: GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          name: WhoPass ${{ github.ref_name }}
           files: out/*
+          body_path: ${{ steps.notlar.outputs.yol }}
           generate_release_notes: true

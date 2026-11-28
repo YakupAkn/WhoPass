@@ -170,7 +170,7 @@ Sızmış parola varsa komut `1` ile çıkar ve pipeline başarısız olur.
 Windows'ta `build.bat` (ya da `.\build.ps1`) çalıştırınca derleme otomatik yapılır. Python 3.9+ kurulu olmalıdır.
 
 ```powershell
-.\build.bat                  # dist\WhoPass\WhoPass.exe + installer\WhoPass-Setup-1.3.0.exe
+.\build.bat                  # dist\WhoPass\WhoPass.exe + installer\WhoPass-Setup-1.4.0.exe
 .\build.bat -OneFile         # tek dosya: dist\WhoPass.exe (taşınabilir)
 .\build.bat -NoInstaller     # kurulum dosyasını atla
 ```
@@ -191,12 +191,13 @@ Windows'ta `build.bat` (ya da `.\build.ps1`) çalıştırınca derleme otomatik 
 **Yeni sürüm çıkarmak:**
 
 1. `core.py` içindeki `VERSION` değerini artır (ör. `1.3.1`).
-2. Commit'le ve etiketi gönder:
+2. Sürüm açıklamasını `surumler/v1.3.1.md` dosyasına yaz (isteğe bağlı; yoksa commit listesi kullanılır).
+3. Commit'le ve etiketi gönder:
    ```bash
    git tag v1.3.1
    git push origin main v1.3.1
    ```
-3. `.github/workflows/release.yml` Windows'ta derler ve şu dosyaları GitHub Releases'e yükler:
+4. `.github/workflows/release.yml` Windows'ta derler ve şu dosyaları GitHub Releases'e yükler:
    `WhoPass-Setup-windows-x64.exe`, `WhoPass-portable-windows-x64.exe`, `SHA256SUMS.txt`.
 
 Etiket ile `VERSION` uyuşmazsa iş akışı durur. Dosya adlarını değiştirirsen `docs/index.html` içindeki `PAKETLER` listesini de güncelle.
@@ -256,4 +257,5 @@ installer.iss         Inno Setup kurulum betiği
 assets/whopass.ico    Uygulama simgesi
 docs/                 Açılış ve indirme sayfası (GitHub Pages)
 .github/workflows/    Etiketle otomatik derleme ve sürüm yayınlama
+surumler/             Sürüm açıklamaları (v1.4.0.md ...), Releases sayfasına otomatik konur
 ```
