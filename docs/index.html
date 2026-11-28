@@ -238,6 +238,7 @@ WhoPass .env --format json &gt; rapor.json</pre>
 
   <footer>
     <span data-i="f1">WhoPass · açık kaynak · sızıntı verisi: Have I Been Pwned</span>
+    <span id="sayacNot" data-i="f4" hidden></span>
     <span><a href="https://github.com/YakupAkn/WhoPass/releases" data-i="f2">Tüm sürümler</a> · <a href="https://github.com/YakupAkn/WhoPass/issues" data-i="f3">Sorun bildir</a></span>
   </footer>
 </div>
@@ -323,7 +324,7 @@ WhoPass .env --format json &gt; rapor.json</pre>
       q3: "Kurulum mu, taşınabilir mi?", q3p: "Kurulum dosyası daha hızlı açılır, Başlat menüsü ve PATH desteği verir, yönetici yetkisi istemez. Taşınabilir tek exe kurulum gerektirmez ama her açılışta kendini geçici klasöre açtığı için biraz yavaştır.",
       q4: "\"Temiz\" sonucu parolamın güvenli olduğunu mu gösterir?", q4p: "Hayır, yalnızca bilinen sızıntılarda görülmediğini söyler. Güç analizi ve canlı kırma denemesi bu yüzden ayrıca gösterilir.",
       q5: "macOS ve Linux desteği var mı?", q5p: "Hazır paketler şimdilik Windows için. macOS ve Linux'ta kaynak koddan Python ile çalıştırabilirsin; indirme penceresinde komutlar var.",
-      f1: "WhoPass · açık kaynak · sızıntı verisi: Have I Been Pwned", f2: "Tüm sürümler", f3: "Sorun bildir",
+      f1: "WhoPass · açık kaynak · sızıntı verisi: Have I Been Pwned", f2: "Tüm sürümler", f3: "Sorun bildir", f4: 'Anonim sayaç: yalnızca sayfa açılışı ve indirme tıklaması sayılır. IP, çerez ve kimlik tutulmaz. <a href="https://github.com/YakupAkn/dlcount">Kaynak</a>',
       "dl-h": "WhoPass'ı indir", "dl-1": "1 · İşletim sistemi", "dl-2": "2 · Paket", kaynaktan: "kaynaktan",
       indir: "İndir", indirOs: { windows: "Windows için indir", mac: "macOS için indir", linux: "Linux için indir" },
       surum: (v, t) => `Sürüm ${v} · ${t}`, surumYok: "Son sürüm GitHub'dan alınıyor…",
@@ -368,7 +369,7 @@ WhoPass .env --format json &gt; rapor.json</pre>
       q3: "Installer or portable?", q3p: "The installer starts faster, adds Start menu and PATH support and needs no admin rights. The portable exe needs no install but unpacks itself to a temp folder on each start, so it opens a bit slower.",
       q4: "Does \"clean\" mean my password is safe?", q4p: "No, only that it hasn't been seen in known breaches. That's why strength analysis and the live cracking test are shown separately.",
       q5: "Is there macOS and Linux support?", q5p: "Prebuilt packages are Windows-only for now. On macOS and Linux you can run it from source with Python; the download window has the commands.",
-      f1: "WhoPass · open source · breach data: Have I Been Pwned", f2: "All releases", f3: "Report an issue",
+      f1: "WhoPass · open source · breach data: Have I Been Pwned", f2: "All releases", f3: "Report an issue", f4: 'Anonymous counter: only page opens and download clicks are counted. No IP, cookies or IDs stored. <a href="https://github.com/YakupAkn/dlcount">Source</a>',
       "dl-h": "Download WhoPass", "dl-1": "1 · Operating system", "dl-2": "2 · Package", kaynaktan: "from source",
       indir: "Download", indirOs: { windows: "Download for Windows", mac: "Download for macOS", linux: "Download for Linux" },
       surum: (v, t) => `Version ${v} · ${t}`, surumYok: "Fetching the latest release from GitHub…",
@@ -394,6 +395,22 @@ WhoPass .env --format json &gt; rapor.json</pre>
   let surumDurum = "yukleniyor";
   const T = () => METIN[dil];
   const $ = s => document.querySelector(s);
+
+  // ---------------------------------------------------------- anonim sayaç (dlcount)
+  // Kendi sayacımız: https://github.com/YakupAkn/dlcount (Cloudflare Worker).
+  // Yalnızca (gün, olay adı) -> sayı tutulur; IP, çerez, kimlik, parmak izi yok.
+  // Boşsa hiçbir istek atılmaz. Worker adresini yaz, ör. "https://dlcount.hesabin.workers.dev".
+  const SAYAC = "https://dlcount.yakupakn.workers.dev";
+  // "Do Not Track" ya da "Global Privacy Control" açıksa hiçbir şey gönderilmez.
+  const izlemeKapali = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true;
+  const olay = ad => {
+    if (!SAYAC || izlemeKapali) return;
+    try { fetch(`${SAYAC}/e`, { method: "POST", body: JSON.stringify({ e: ad }), keepalive: true, mode: "no-cors", credentials: "omit" }); } catch {}
+  };
+  if (SAYAC) {
+    document.getElementById("sayacNot").hidden = false;
+    olay(`view-${os}`);
+  }
 
   function isletimSistemi() {
     const ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "";
@@ -483,7 +500,7 @@ WhoPass .env --format json &gt; rapor.json</pre>
         l.innerHTML = `<input type="radio" name="paket" value="${i}" ${i === 0 ? "checked" : ""}>
           <div><b>${baslik}${p.onerilen ? ` <span>· ${t.onerilen}</span>` : ""}</b><span>${aciklama}</span></div>
           <span class="boyut">${boyutYaz(d.size)}</span>`;
-        l.querySelector("input")._dosya = d;
+        l.querySelector("input")._dosya = d; l.querySelector("input")._paket = p.id;
         kutu.appendChild(l);
       });
       $("#dlBaslaYazi").textContent = t.indir;
@@ -511,6 +528,8 @@ WhoPass .env --format json &gt; rapor.json</pre>
       if (!sec) return;
       url = sec._dosya.url; digest = (sec._dosya.digest || "").replace(/^sha256:/, "");
     }
+    const kaynakMi = $("#dlBasla").dataset.mod === "kaynak";
+    olay(kaynakMi ? `indir-kaynak-${os}` : `indir-${os}-${document.querySelector("#paketler input:checked")._paket}`);
     location.href = url;     // GitHub dosyayı ek olarak gönderir, sayfa değişmez
     const s = $("#sonra");
     s.innerHTML = `<p>${t.basladi} <a href="${url}">${t.buraya}</a>.</p>` +
@@ -524,6 +543,7 @@ WhoPass .env --format json &gt; rapor.json</pre>
   $("#indirBtn").addEventListener("click", async () => {
     const dlg = $("#dl");
     if (typeof dlg.showModal !== "function") { location.href = `${RELEASES}/latest`; return; }
+    olay(`pencere-ac-${os}`);
     pencereCiz(); dlg.showModal();
     if (surumDurum === "yukleniyor") { await surumGeldi; pencereCiz(); }
   });
