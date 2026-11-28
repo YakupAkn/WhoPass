@@ -182,6 +182,25 @@ Windows'ta `build.bat` (ya da `.\build.ps1`) çalıştırınca derleme otomatik 
 - İndirilen imzasız exe'lerde Windows SmartScreen "bilinmeyen yayıncı" uyarısı verebilir. Bunu kaldırmak için kod imzalama sertifikası gerekir.
 - Derlenen exe'yi başka bir Windows bilgisayarda çalıştırmak için Python kurmak gerekmez.
 
+## İndirme sayfası ve sürüm yayınlama
+
+`docs/index.html` projenin açılış sayfasıdır (GitHub Pages, build adımı yok). "İndir" düğmesi işletim sistemini tanır, sürümü ve dosya boyutlarını GitHub API'den alır, paket seçtirip (kurulum / taşınabilir) son sürümden indirir. API'ye ulaşılamazsa `releases/latest/download/<dosya>` bağlantısıyla yine çalışır.
+
+**Bir kerelik ayar:** Settings → Pages → Source: *Deploy from a branch*, Branch: `main`, klasör: `/docs`. Sayfa `https://yakupakn.github.io/WhoPass/` adresinde yayınlanır.
+
+**Yeni sürüm çıkarmak:**
+
+1. `core.py` içindeki `VERSION` değerini artır (ör. `1.3.1`).
+2. Commit'le ve etiketi gönder:
+   ```bash
+   git tag v1.3.1
+   git push origin main v1.3.1
+   ```
+3. `.github/workflows/release.yml` Windows'ta derler ve şu dosyaları GitHub Releases'e yükler:
+   `WhoPass-Setup-windows-x64.exe`, `WhoPass-portable-windows-x64.exe`, `SHA256SUMS.txt`.
+
+Etiket ile `VERSION` uyuşmazsa iş akışı durur. Dosya adlarını değiştirirsen `docs/index.html` içindeki `PAKETLER` listesini de güncelle.
+
 ## Güvenlik önlemleri
 
 Web arayüzü yalnızca `127.0.0.1` üzerinde çalışır ve şu korumalara sahiptir:
@@ -235,4 +254,6 @@ requirements.txt      Çalışma bağımlılıkları
 build.bat / build.ps1 exe ve kurulum dosyası derleme betiği (Windows)
 installer.iss         Inno Setup kurulum betiği
 assets/whopass.ico    Uygulama simgesi
+docs/                 Açılış ve indirme sayfası (GitHub Pages)
+.github/workflows/    Etiketle otomatik derleme ve sürüm yayınlama
 ```

@@ -1,0 +1,68 @@
+# Sürüm yayınlama: "v1.3.0" gibi bir etiket gönderince Windows'ta derler ve
+# GitHub Releases'e yükler. Açılış sayfası (docs/index.html) dosyaları bu sabit
+# adlarla bulur, bu yüzden adları değiştirirsen docs/index.html'deki PAKETLER'i de güncelle.
+#
+#   git tag v1.3.0 && git push origin v1.3.0
+#
+# Elle tetiklemek için: Actions > Release > Run workflow (yalnızca derler, yayınlamaz).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Etiket ile core.VERSION aynı mı?
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path core.py -Pattern 'VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Etiket ${{ github.ref_name }} ama core.py VERSION = $v" }
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Klasörlü derleme + kurulum dosyası
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Taşınabilir tek dosya
+        shell: pwsh
+        run: .\build.ps1 -OneFile
+
+      - name: Dosyaları sabit adlarla topla
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item (Get-ChildItem installer\WhoPass-Setup-*.exe | Select-Object -First 1).FullName out\WhoPass-Setup-windows-x64.exe
+          Copy-Item dist\WhoPass.exe out\WhoPass-portable-windows-x64.exe
+          $satirlar = Get-ChildItem out -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+          $satirlar | Set-Content -Encoding ascii out\SHA256SUMS.txt
+          Get-Content out\SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whopass-windows
+          path: out/*
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true
