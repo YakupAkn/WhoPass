@@ -15,6 +15,7 @@ from flask import Flask, Response, abort, g, redirect, render_template_string, r
 from werkzeug.serving import make_server
 
 import core
+import kirici
 import i18n
 from core import WhoPassError
 
@@ -120,7 +121,7 @@ def guvenlik_basliklari(resp):
     nonce = getattr(g, "nonce", "")
     resp.headers["Content-Security-Policy"] = (
         "default-src 'none'; "
-        f"style-src 'nonce-{nonce}'; "
+        f"style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; "
         "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     )
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -240,6 +241,33 @@ HTML = """<!doctype html>
   .indir{margin-top:12px;display:flex;gap:16px;font-size:.9rem}
   .indir a{color:var(--accent);font-weight:700}
   .not{margin-top:28px;color:var(--mute);font-size:.85rem}
+
+  .btn-ikincil{margin-top:10px;background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+  .btn-ikincil:disabled{opacity:.5;cursor:default;filter:none}
+  .kirma{margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+  .kirma[hidden]{display:none}
+  .k-ust{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .k-dur{width:auto;padding:4px 12px;font-size:.85rem;background:var(--bad-bg);color:var(--bad)}
+  .k-dur[hidden]{display:none}
+  .k-bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0 8px}
+  .k-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .1s linear}
+  .k-say{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-weight:700;font-size:.95rem}
+  .k-say span+span{color:var(--mute);font-weight:600}
+  .k-faz{color:var(--mute);font-size:.85rem;margin-top:2px;min-height:1.3em}
+  .k-tahmin{margin-top:6px;font-size:.85rem;color:var(--mute)}
+  .k-tahmin code{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:var(--panel);
+        padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
+  .k-sonuc:empty{display:none}
+  .k-sonuc{margin-top:12px;padding:12px 14px;border-radius:8px;background:var(--panel);font-size:.92rem}
+  .k-sonuc div+div{margin-top:4px}
+  .k-kirildi{background:var(--bad-bg);color:var(--bad)}
+  .k-orta{background:var(--warn-bg);color:var(--warn)}
+  .k-guclu{background:var(--ok-bg);color:var(--ok)}
+  .k-buyuk{font-weight:800;font-size:1rem}
+  .k-oneri{font-weight:700}
+  .k-guc{margin-top:8px!important;font-weight:700}
+  .k-detay{font-size:.84rem;opacity:.85}
+  .k-not{margin:10px 0 0;color:var(--mute);font-size:.8rem}
 </style>
 </head>
 <body>
@@ -271,6 +299,17 @@ HTML = """<!doctype html>
     <div class="alan a-tek">
       <input type="password" name="parola" maxlength="256" placeholder="{{ t('ph_password') }}"
              autocomplete="new-password" aria-label="{{ t('ph_password') }}">
+      <button type="button" id="kir" class="btn-ikincil">{{ t('crack_btn') }}</button>
+      <div id="kirma" class="kirma" hidden aria-live="polite">
+        <div class="k-ust"><strong>{{ t('crack_title') }}</strong>
+          <button type="button" id="kir-dur" class="k-dur" hidden>{{ t('crack_stop') }}</button></div>
+        <div class="k-bar"><i id="k-ilerleme"></i></div>
+        <div class="k-say"><span id="k-deneme"></span><span id="k-hiz"></span></div>
+        <div class="k-faz" id="k-faz"></div>
+        <div class="k-tahmin">{{ t('crack_trying') }} <code id="k-aday"></code></div>
+        <div class="k-sonuc" id="k-sonuc"></div>
+        <p class="k-not">{{ t('crack_local') }}</p>
+      </div>
     </div>
     <div class="alan a-yukle">
       <p>{{ t('hint_upload') }}</p>
@@ -367,6 +406,8 @@ HTML = """<!doctype html>
 
   <p class="not">{{ t('privacy') }}</p>
 </main>
+<script type="application/json" id="kirici-veri">{{ kirici_veri|tojson }}</script>
+<script nonce="{{ nonce }}">{{ kirici_js|safe }}</script>
 </body>
 </html>"""
 
@@ -406,6 +447,25 @@ def _kaynaklar(mod: str):
     if not parola:
         raise WhoPassError("enter_password")
     return [("", {i18n.t(L, "entered"): parola[:core.MAX_LEN]})], None, core.MAX_ENTRIES
+
+
+def _kirici_veri(L: str) -> dict:
+    """Canlı kırma betiğinin ihtiyaç duyduğu metinler ve listeler (parola içermez)."""
+    tt = lambda k: i18n.t(L, k)  # noqa: E731
+    return {
+        "lang": L, "sure": 10,
+        "common": sorted(core.COMMON), "words": list(core.WORDS),
+        "keyboard": list(core.KEYBOARD_ROWS),
+        "t": {k: tt("crack_" + k) for k in (
+            "empty", "tries", "rate", "phase_common", "phase_words", "phase_brute",
+            "found", "found_how", "found_adv", "notfound", "here", "gpu", "strength", "next", "model_said")},
+        "sets": {k: tt("set_" + k) for k in ("d", "l", "ld", "a", "an", "all")},
+        "s": [tt(f"s{i}") for i in range(5)],
+        "issues": {k: tt("issue_" + k) for k in (
+            "common", "short", "single_class", "repeat", "sequence", "keyboard")},
+        "dur": {k: tt("dur_" + k) for k in (
+            "instant", "seconds", "minutes", "hours", "days", "years", "kyears", "myears", "forever")},
+    }
 
 
 def _uret():
@@ -473,6 +533,7 @@ def index():
         t=lambda key, **kw: i18n.t(L, key, **kw),
         sure=lambda s: i18n.duration(L, s),
         sayi=lambda n: i18n.fmt_n(L, n),
+        kirici_veri=_kirici_veri(L), kirici_js=kirici.KIRICI_JS,
     )
 
 

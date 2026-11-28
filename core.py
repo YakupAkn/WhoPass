@@ -21,7 +21,7 @@ from pathlib import Path
 import requests
 from dotenv import dotenv_values
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 API = "https://api.pwnedpasswords.com/range/"
 MAX_RESPONSE = 2_000_000  # HIBP yanıtı ~40 KB; bundan büyükse reddet
 MAX_ENTRIES = 200        # tek taramada en fazla değer

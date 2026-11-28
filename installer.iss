@@ -1,6 +1,6 @@
 ; WhoPass kurulum betiği (Inno Setup 6). build.ps1 tarafından derlenir.
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.3.0"
 #endif
 
 [Setup]

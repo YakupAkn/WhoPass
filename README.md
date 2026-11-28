@@ -61,7 +61,7 @@ Sağ üstteki **TR / EN** bağlantısıyla dil değişir.
 
 | Sekme | Ne yapar |
 |---|---|
-| **Tek parola** | Yazdığın tek parolayı kontrol eder. |
+| **Tek parola** | Yazdığın tek parolayı kontrol eder. "Canlı kırmayı dene" ile 10 saniyelik gerçek bir kırma denemesi de yapabilirsin (aşağıya bak). |
 | **.env yükle** | Bir ya da birkaç dosya seçersin (`.env`, `.env.local`, `.env.production`...). Dosyalar kaydedilmez, yalnızca bellekte okunur. |
 | **Proje .env** | Proje klasöründeki tüm `.env*` dosyalarını okur (`.env.example`, `.sample`, `.template` hariç). |
 | **Git geçmişi** | Projenin Git geçmişinde commit edilmiş `.env` dosyalarını, silinmiş olanlar dahil, tarar. |
@@ -84,6 +84,18 @@ Sonuçlar önem sırasına göre dizilir: sızmış, zayıf, tekrar, temiz, atla
 `SMTP_HOST`, `SMTP_PORT`, `*_URL`, `*_USER`, `*_FROM`, `*_EMAIL`, `*_NAME`, `*_REGION`, `*_MODE` gibi **son parçası** parola olmayan anahtarlar, `NEXT_PUBLIC_*`, `*_SITE_KEY`, `*_PUBLISHABLE_KEY` gibi herkese açık anahtarlar ve `true`, `false`, `production`, `localhost` gibi değerler varsayılan olarak atlanır. Aksi halde `587` ya da `smtp.gmail.com` gibi sıradan değerler "sızmış" görünür.
 
 Adında `PASS`, `SECRET`, `TOKEN`, `KEY`, `AUTH`, `PRIVATE` gibi bir parça geçen anahtarlar (`SUPPORT_TOKEN`, `DB_USER_PASSWORD`...) hiçbir zaman atlanmaz. `postgres://kullanici:parola@host` gibi bağlantı adreslerinde yalnızca içindeki parola kontrol edilir. `${DEGISKEN}` ifadeleri genişletilmez, olduğu gibi okunur. Kutucuğu kapatırsan her şey kontrol edilir. "Tek parola" modunda hiçbir şey atlanmaz.
+
+## Canlı kırma denemesi
+
+"Tek parola" sekmesindeki **Canlı kırmayı dene (10 sn)** düğmesi, yazdığın parolayı 10 saniye boyunca gerçekten kırmaya çalışır. Deneme sayısı, hız ve o an denenen tahmin canlı görünür. Saldırı sırası gerçek araçlara benzer:
+
+1. **Yaygın parolalar ve değişkenleri:** `password`, `parola`, `qwerty`... büyük harf, leet (`p@ssw0rd`) ve `123`, `!`, yıl gibi eklerle.
+2. **Kelime kalıpları:** kelimeler, iki kelimenin birleşimi, büyük harf, rakam ve sembol ekleri.
+3. **Kaba kuvvet:** en küçük olasılık uzayından başlayarak (yalnızca rakam, küçük harf, harf + rakam, tüm klavye karakterleri).
+
+Parola kırılırsa kaçıncı saniyede, kaçıncı denemede ve hangi yöntemle kırıldığı gösterilir. Kırılamazsa iki süre verilir: bu bilgisayarın hızıyla bütün olasılıkları denemek ve ekran kartlı bir saldırganla (saniyede 10 milyar deneme) kırmak. Ardından güç seviyesi ve sorunlar gelir. Saniyeler içinde kırılan bir parola, karakter çeşitliliği ne olursa olsun "çok zayıf" sayılır.
+
+Deneme tamamen tarayıcıda çalışır. Parola hiçbir yere, WhoPass'ın kendi sunucusuna bile gönderilmez. Tarayıcıdaki denemeler hash hesaplamadan düz karşılaştırma yapar; gerçek saldırganların hızı hash algoritmasına göre değişir, bu yüzden ekran kartı süresi asıl ölçüdür.
 
 ## Güç analizi
 
@@ -158,7 +170,7 @@ Sızmış parola varsa komut `1` ile çıkar ve pipeline başarısız olur.
 Windows'ta `build.bat` (ya da `.\build.ps1`) çalıştırınca derleme otomatik yapılır. Python 3.9+ kurulu olmalıdır.
 
 ```powershell
-.\build.bat                  # dist\WhoPass\WhoPass.exe + installer\WhoPass-Setup-1.2.0.exe
+.\build.bat                  # dist\WhoPass\WhoPass.exe + installer\WhoPass-Setup-1.3.0.exe
 .\build.bat -OneFile         # tek dosya: dist\WhoPass.exe (taşınabilir)
 .\build.bat -NoInstaller     # kurulum dosyasını atla
 ```
@@ -218,6 +230,7 @@ app.py                Web arayüzü (Flask)
 cli.py                Komut satırı
 core.py               Sızıntı kontrolü, güç analizi, tarama, Git, üretici, dışa aktarma
 i18n.py               Türkçe/İngilizce metinler ve biçimlendiriciler
+kirici.py             Canlı kırma denemesi (tarayıcıda çalışan betik)
 requirements.txt      Çalışma bağımlılıkları
 build.bat / build.ps1 exe ve kurulum dosyası derleme betiği (Windows)
 installer.iss         Inno Setup kurulum betiği
