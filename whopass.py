@@ -47,10 +47,12 @@ class WebSunucu:
         return self.server.server_port if self.server else 0
 
     def ac(self, root: Path) -> str:
+        import app                # CLI açılışı hızlı kalsın diye geç içe aktar
         if not self.server:
-            import app            # CLI açılışı hızlı kalsın diye geç içe aktar
             self.server, self.url = app.make_web_server(root)
             threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        else:                     # giriş bağlantısı tek kullanımlık: her açılışta yenisi
+            self.url = app.yeni_giris_adresi(self.server)
         webbrowser.open(self.url)
         return self.url
 

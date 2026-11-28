@@ -10,6 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import requests
+from markupsafe import escape
 from flask import Flask, Response, abort, g, redirect, render_template_string, request, session
 from werkzeug.serving import make_server
 
@@ -31,8 +32,9 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Strict",
     SESSION_COOKIE_NAME="whopass",
     PERMANENT_SESSION_LIFETIME=timedelta(hours=4),
-    ACCESS_TOKEN=None,                       # başlatılırken rastgele atanır
+    ACCESS_TOKENS={},                        # tek kullanımlık giriş belirteçleri: belirteç -> son geçerlilik
 )
+TOKEN_OMRU = 300           # giriş bağlantısı 5 dakika geçerli
 _son_istekler: deque = deque()
 
 # Son raporlar (parola içermez), dışa aktarma için bellekte tutulur
@@ -47,6 +49,26 @@ def lang() -> str:
 def _esit(a: str, b: str) -> bool:
     # compare_digest ASCII dışı str'de TypeError verir; bayt olarak karşılaştır
     return secrets.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
+def _belirteci_kullan(k: str) -> bool:
+    """Belirteç geçerliyse tüketir (tek kullanımlık). Süresi dolanlar silinir."""
+    simdi = time.monotonic()
+    tokens = app.config["ACCESS_TOKENS"]
+    for tok, son in list(tokens.items()):
+        if son < simdi:
+            tokens.pop(tok, None)
+        elif _esit(k, tok):
+            tokens.pop(tok, None)
+            return True
+    return False
+
+
+def yeni_giris_adresi(server) -> str:
+    """Çalışan sunucu için yeni, tek kullanımlık giriş bağlantısı üretir."""
+    token = secrets.token_urlsafe(24)
+    app.config["ACCESS_TOKENS"][token] = time.monotonic() + TOKEN_OMRU
+    return f"http://127.0.0.1:{server.server_port}/?k={token}"
 
 
 def _hiz_uygun() -> bool:
@@ -66,14 +88,14 @@ def guvenlik_kontrolleri():
     # DNS rebinding koruması: yalnızca yerel host adlarını kabul et
     host = request.host.rsplit(":", 1)[0].strip("[]")
     if host not in IZINLI_HOSTLAR:
-        return i18n.t(L, "rej_host", host=host), 400
+        return i18n.t(L, "rej_host", host=escape(host)), 400
 
     # Başlatma belirteci: yalnızca WhoPass'ın açtığı bağlantıyla giriş yapılabilir.
     # Aynı bilgisayardaki başka kullanıcı/program bu porta bağlanıp kullanamaz.
-    token = app.config.get("ACCESS_TOKEN")
-    if token and not session.get("auth"):
+    if not session.get("auth"):
         k = request.args.get("k", "")
-        if request.method == "GET" and request.path == "/" and k and _esit(k, token):
+        if request.method == "GET" and request.path == "/" and k and _belirteci_kullan(k):
+            session.clear()
             session.permanent = True
             session["auth"] = True
             return redirect("/")            # belirteç adres çubuğunda kalmasın
@@ -82,7 +104,7 @@ def guvenlik_kontrolleri():
     if request.method == "POST":
         origin = request.headers.get("Origin")
         if origin and origin.split("://", 1)[-1] != request.host:
-            return i18n.t(L, "rej_origin", origin=origin, host=request.host), 403
+            return i18n.t(L, "rej_origin", origin=escape(origin), host=escape(request.host)), 403
         reopen = f'<a href="/">{i18n.t(L, "rej_reopen")}</a>'
         if "csrf" not in session:
             return f'{i18n.t(L, "rej_cookie")} {reopen}', 403
@@ -368,7 +390,7 @@ def _kaynaklar(mod: str):
         dosyalar = core.local_env_files(ROOT)
         if not dosyalar:
             raise WhoPassError("no_env")
-        return [(p.name, core.read_env_file(p)) for p in dosyalar], None
+        return [(p.name, core.read_env_file(p)) for p in dosyalar], None, core.MAX_ENTRIES
     if mod == "yukle":
         dosyalar = [f for f in request.files.getlist("env") if f.filename]
         if not dosyalar:
@@ -376,14 +398,14 @@ def _kaynaklar(mod: str):
         if len(dosyalar) > MAX_DOSYA:
             raise WhoPassError("too_many_files", n=MAX_DOSYA)
         return [(_guvenli_ad(f.filename), core.parse_env(f.read().decode("utf-8-sig")))
-                for f in dosyalar], None
+                for f in dosyalar], None, core.MAX_ENTRIES
     if mod == "git":
         kaynaklar, dosyalar = core.git_collect(ROOT)
-        return kaynaklar, dosyalar
+        return kaynaklar, dosyalar, core.MAX_GIT_ENTRIES
     parola = request.form.get("parola", "")
     if not parola:
         raise WhoPassError("enter_password")
-    return [("", {i18n.t(L, "entered"): parola[:core.MAX_LEN]})], None
+    return [("", {i18n.t(L, "entered"): parola[:core.MAX_LEN]})], None, core.MAX_ENTRIES
 
 
 def _uret():
@@ -426,8 +448,8 @@ def index():
             if mod == "uret":
                 uretilen = _uret()
             else:
-                kaynaklar, git_dosyalari = _kaynaklar(mod)
-                rapor = core.scan(kaynaklar, skip=atla and mod != "tek")
+                kaynaklar, git_dosyalari, sinir = _kaynaklar(mod)
+                rapor = core.scan(kaynaklar, skip=atla and mod != "tek", max_entries=sinir)
                 rapor["git"] = git_dosyalari
                 if not rapor["rows"] and not git_dosyalari:
                     rapor, hata = None, i18n.t(L, "err_nothing")
@@ -478,14 +500,13 @@ def make_web_server(root=None, port: int = 5000):
     """Yeni rastgele belirteçle sunucu oluşturur. (sunucu, tarayıcıda açılacak adres)."""
     if root is not None:
         set_root(root)
-    token = secrets.token_urlsafe(24)
-    app.config["ACCESS_TOKEN"] = token
+    app.config["ACCESS_TOKENS"].clear()
     logging.getLogger("werkzeug").setLevel(logging.WARNING)   # istek adreslerini loglama
     try:
         server = make_server("127.0.0.1", port, app, threaded=True)
     except OSError:                                          # port dolu: boş bir port seç
         server = make_server("127.0.0.1", 0, app, threaded=True)
-    return server, f"http://127.0.0.1:{server.server_port}/?k={token}"
+    return server, yeni_giris_adresi(server)
 
 
 def web_main(argv=None) -> int:

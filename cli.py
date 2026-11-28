@@ -99,7 +99,8 @@ def main(argv=None) -> int:
             return 1 if count else 0
 
         sources, git_files = _build_sources(args)
-        report = core.scan(sources, skip=not args.no_skip and not args.password)
+        limit = core.MAX_GIT_ENTRIES if args.git is not None else core.MAX_ENTRIES
+        report = core.scan(sources, skip=not args.no_skip and not args.password, max_entries=limit)
         report["git"] = git_files
         if not report["rows"] and not git_files:
             raise WhoPassError("nothing")

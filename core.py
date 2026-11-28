@@ -21,20 +21,36 @@ from pathlib import Path
 import requests
 from dotenv import dotenv_values
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 API = "https://api.pwnedpasswords.com/range/"
 MAX_RESPONSE = 2_000_000  # HIBP yanıtı ~40 KB; bundan büyükse reddet
 MAX_ENTRIES = 200        # tek taramada en fazla değer
 MAX_LEN = 256            # tek değerin en fazla uzunluğu
 MAX_GIT_FILES = 50
 MAX_GIT_COMMITS = 200
+MAX_GIT_ENTRIES = 1000   # Git taramasında birden çok commit'ten gelen değerler
+MAX_FILE_BYTES = 256_000 # tek .env dosyası / Git sürümü için üst sınır
+MAX_FILE_LINES = 2_000   # python-dotenv satır sayısıyla karesel yavaşlar
 GUESSES_PER_SEC = 1e10   # çevrimdışı, hızlı hash saldırısı varsayımı
 
-# Parola olmayan anahtar adları (host, port, url, kullanıcı adı...)
-NONSECRET_KEY = re.compile(
-    r"(HOST|PORT|URL|URI|USER|FROM|EMAIL|NAME|PUBLIC|SITE_KEY|REGION|ENV$|MODE)",
+# Açıkça herkese açık olan anahtarlar (tarayıcıya giden, yayımlanabilir anahtarlar)
+PUBLIC_KEY = re.compile(
+    r"(^NEXT_PUBLIC_|^VITE_PUBLIC_|^EXPO_PUBLIC_|_SITE_KEY$|_PUBLISHABLE_KEY$|_PUBLIC_KEY$|_ANON_KEY$)",
     re.IGNORECASE,
 )
+# Adında bunlardan biri geçen anahtar her zaman sır kabul edilir ve kontrol edilir
+SECRET_HINT = re.compile(
+    r"(PASS|PWD|SECRET|TOKEN|KEY|CREDENTIAL|AUTH|PRIVATE|SALT|SIGNATURE|COOKIE|SESSION)",
+    re.IGNORECASE,
+)
+# Parola olmayan anahtar adları: yalnızca SON parça tam eşleşirse (SMTP_PORT evet, SUPPORT_TOKEN hayır)
+NONSECRET_KEY = re.compile(
+    r"(^|_)(HOST|HOSTNAME|PORT|URL|URI|DSN|ENDPOINT|DOMAIN|USER|USERNAME|LOGIN|FROM|EMAIL|"
+    r"NAME|REGION|ZONE|ENV|MODE|LEVEL|TIMEOUT|VERSION|PATH|DIR|BUCKET)$",
+    re.IGNORECASE,
+)
+# scheme://kullanıcı:PAROLA@host biçimindeki bağlantı adreslerinden parolayı çıkarır
+URL_CREDENTIAL = re.compile(r"^[a-z][a-z0-9+.\-]*://[^:/@\s]*:([^@\s]+)@", re.IGNORECASE)
 # Parola olmayan değerler (bayraklar, ortam adları, kısa sayılar)
 NONSECRET_VALUE = {
     "true", "false", "yes", "no", "on", "off", "development", "production",
@@ -249,20 +265,41 @@ RECOMMENDATION = {"leaked": "rotate", "weak": "strengthen", "reused": "unique"}
 
 
 def parse_env(text: str) -> dict:
-    values = dotenv_values(stream=io.StringIO(text))
+    if len(text) > MAX_FILE_BYTES or text.count("\n") > MAX_FILE_LINES:
+        raise WhoPassError("file_too_big", n=MAX_FILE_LINES)
+    # interpolate=False: ${AWS_SECRET} gibi ifadeler bilgisayarın ortam değişkenleriyle doldurulmasın
+    values = dotenv_values(stream=io.StringIO(text), interpolate=False)
     return {k: v[:MAX_LEN] for k, v in values.items() if v}
 
 
+def _url_password(value: str):
+    m = URL_CREDENTIAL.match(value)
+    return m.group(1) if m else None
+
+
 def _skippable(key: str, value: str) -> bool:
-    return bool(NONSECRET_KEY.search(key)) or value.lower() in NONSECRET_VALUE
+    if _url_password(value):            # postgres://user:parola@host -> parolayı kontrol et
+        return False
+    if value.lower() in NONSECRET_VALUE:
+        return True
+    if PUBLIC_KEY.search(key):
+        return True
+    if SECRET_HINT.search(key):
+        return False
+    return bool(NONSECRET_KEY.search(key))
 
 
-def scan(sources, skip: bool = True, lookup=None) -> dict:
+def _checked_value(value: str) -> str:
+    """Bağlantı adresiyse yalnızca içindeki parola kontrol edilir."""
+    return _url_password(value) or value
+
+
+def scan(sources, skip: bool = True, lookup=None, max_entries: int = MAX_ENTRIES) -> dict:
     """sources: [(kaynak_adı, {anahtar: değer})]. Rapor parola içermez."""
     lookup = lookup or pwned_count
-    items = [(s, k, v[:MAX_LEN]) for s, env in sources for k, v in env.items() if v]
-    if len(items) > MAX_ENTRIES:
-        raise WhoPassError("max_entries", n=MAX_ENTRIES)
+    items = [(s, k, _checked_value(v[:MAX_LEN])) for s, env in sources for k, v in env.items() if v]
+    if len(items) > max_entries:
+        raise WhoPassError("max_entries", n=max_entries)
 
     keys_by_value: dict[str, set] = {}
     for _, k, v in items:
@@ -312,7 +349,10 @@ def local_env_files(root: Path) -> list[Path]:
 
 
 def read_env_file(path: Path) -> dict:
-    return parse_env(Path(path).read_text(encoding="utf-8-sig"))
+    path = Path(path)
+    if path.stat().st_size > MAX_FILE_BYTES:
+        raise WhoPassError("file_too_big", n=MAX_FILE_LINES)
+    return parse_env(path.read_text(encoding="utf-8-sig"))
 
 
 def _git(root: Path, *args: str, timeout: int = 30) -> str:
@@ -359,7 +399,11 @@ def git_collect(root: Path):
                         continue
                 if text is None:
                     continue
-                new = {k: v for k, v in parse_env(text).items() if (k, v) not in seen}
+                try:
+                    parsed = parse_env(text)
+                except WhoPassError:            # aşırı büyük sürüm: atla, taramayı durdurma
+                    continue
+                new = {k: v for k, v in parsed.items() if (k, v) not in seen}
                 seen.update(new.items())
                 if new:
                     sources.append((f"{path} @ {c[:7]}", new))

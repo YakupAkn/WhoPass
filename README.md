@@ -37,7 +37,7 @@ Bütün `.py` dosyaları aynı klasörde durmalıdır.
 Argümansız çalıştırınca menü açılır:
 
 ```
-=== WhoPass 1.1.0 ===
+=== WhoPass 1.1.1 ===
 Proje klasörü: C:\Projeler\WhoPass
   1) Web arayüzünü aç
   2) Komut satırı modu
@@ -59,7 +59,7 @@ python app.py --dir C:\Projeler\benim-projem
 python app.py --no-browser    # tarayıcıyı otomatik açma
 ```
 
-Uygulama başlayınca tarayıcıda **tek kullanımlık bir bağlantı** açar (`http://127.0.0.1:5000/?k=...`). Sayfa yalnızca bu bağlantıyla açılabilir, adresi elle yazarsan "Reddedildi" görürsün. Tarayıcı açılmazsa konsolda yazan bağlantıyı kopyala. 5000 portu doluysa boş bir port seçilir. Uygulama yalnızca bu bilgisayardan erişilebilir.
+Uygulama başlayınca tarayıcıda **tek kullanımlık bir bağlantı** açar (`http://127.0.0.1:5000/?k=...`). Bağlantı bir kez kullanılabilir ve 5 dakika geçerlidir. Menüden "Web arayüzünü aç" her seferinde yeni bir bağlantı üretir. Sayfa yalnızca bu bağlantıyla açılabilir, adresi elle yazarsan "Reddedildi" görürsün. Tarayıcı açılmazsa konsolda yazan bağlantıyı kopyala. 5000 portu doluysa boş bir port seçilir. Uygulama yalnızca bu bilgisayardan erişilebilir.
 
 Sağ üstteki **TR / EN** bağlantısıyla dil değişir.
 
@@ -87,7 +87,9 @@ Sonuçlar önem sırasına göre dizilir: sızmış, zayıf, tekrar, temiz, atla
 
 ### Parola olmayan anahtarları atlama
 
-`SMTP_HOST`, `SMTP_PORT`, `*_URL`, `*_USER`, `*_FROM`, `*_EMAIL`, `*_NAME`, `NEXT_PUBLIC_*`, `*_SITE_KEY`, `*_REGION`, `*_MODE` gibi anahtar adları ve `true`, `false`, `production`, `localhost` gibi değerler varsayılan olarak atlanır. Aksi halde `587` ya da `smtp.gmail.com` gibi sıradan değerler "sızmış" görünür. Kutucuğu kapatırsan her şey kontrol edilir. "Tek parola" modunda hiçbir şey atlanmaz.
+`SMTP_HOST`, `SMTP_PORT`, `*_URL`, `*_USER`, `*_FROM`, `*_EMAIL`, `*_NAME`, `*_REGION`, `*_MODE` gibi **son parçası** parola olmayan anahtarlar, `NEXT_PUBLIC_*`, `*_SITE_KEY`, `*_PUBLISHABLE_KEY` gibi herkese açık anahtarlar ve `true`, `false`, `production`, `localhost` gibi değerler varsayılan olarak atlanır. Aksi halde `587` ya da `smtp.gmail.com` gibi sıradan değerler "sızmış" görünür.
+
+Adında `PASS`, `SECRET`, `TOKEN`, `KEY`, `AUTH`, `PRIVATE` gibi bir parça geçen anahtarlar (`SUPPORT_TOKEN`, `DB_USER_PASSWORD`...) hiçbir zaman atlanmaz. `postgres://kullanici:parola@host` gibi bağlantı adreslerinde yalnızca içindeki parola kontrol edilir. `${DEGISKEN}` ifadeleri genişletilmez, olduğu gibi okunur. Kutucuğu kapatırsan her şey kontrol edilir. "Tek parola" modunda hiçbir şey atlanmaz.
 
 ## Güç analizi
 
@@ -162,7 +164,7 @@ Sızmış parola varsa komut `1` ile çıkar ve pipeline başarısız olur.
 Windows'ta `build.bat` (ya da `.\build.ps1`) çalıştırınca derleme otomatik yapılır. Python 3.9+ kurulu olmalıdır.
 
 ```powershell
-.\build.bat                  # dist\WhoPass\WhoPass.exe + installer\WhoPass-Setup-1.1.0.exe
+.\build.bat                  # dist\WhoPass\WhoPass.exe + installer\WhoPass-Setup-1.1.1.exe
 .\build.bat -OneFile         # tek dosya: dist\WhoPass.exe (taşınabilir)
 .\build.bat -NoInstaller     # kurulum dosyasını atla
 ```
@@ -184,7 +186,7 @@ Web arayüzü yalnızca `127.0.0.1` üzerinde çalışır ve şu korumalara sahi
 - **CSRF belirteci ve Origin kontrolü:** Başka bir site, senin adına form gönderemez.
 - **Host kontrolü:** Yalnızca `127.0.0.1` ve `localhost` kabul edilir (DNS rebinding koruması).
 - **Güvenlik başlıkları:** sıkı CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy: same-origin`, `no-store`.
-- **Sınırlar:** toplam yükleme 1 MB, en fazla 10 dosya, en fazla 200 değer, değer başına 256 karakter. Git taramasında en fazla 50 dosya ve dosya başına 200 commit.
+- **Sınırlar:** toplam yükleme 1 MB, dosya başına 256 KB ve 2000 satır, en fazla 10 dosya, en fazla 200 değer, değer başına 256 karakter. Git taramasında en fazla 50 dosya, dosya başına 200 commit ve toplam 1000 değer; sınırı aşan eski sürümler atlanır.
 - **Çerez:** `HttpOnly` ve `SameSite=Strict`.
 - **Hata mesajları:** Ham hata metni ekrana basılmaz. `Server` başlığı sürüm bilgisi vermez.
 - **Servis yanıtı:** Sızıntı servisinin yanıtı 2 MB ile sınırlıdır, bozuk satırlar yok sayılır, TLS sertifikası doğrulanır.
@@ -210,6 +212,7 @@ Bu uygulama bir sunucuya açılmak için tasarlanmadı. `host` değerini `127.0.
 - "Temiz" sonucu parolanın güvenli olduğu anlamına gelmez, yalnızca bilinen sızıntılarda görülmediğini söyler.
 - Kırılma süresi bir tahmindir, kesin değer değildir.
 - Parola olmayan anahtar tespiti anahtar adına ve bazı bilinen değerlere dayanır. Ters bir durum fark edersen `--no-skip` ya da arayüzdeki kutucuk ile her şeyi kontrol edebilirsin.
+- Oturum çerezi `127.0.0.1` adresindeki diğer portlara da gönderilir (tarayıcılar çerezleri porta göre ayırmaz). WhoPass açıkken aynı tarayıcıda güvenmediğin yerel sunucuları açma. Çerez yalnızca o çalıştırma boyunca geçerlidir.
 - Kelime ifadesi üreticisi yaklaşık 200 kelimelik küçük bir liste kullanır, güvenliği kelime sayısıyla sağlar. Daha yüksek entropi için daha fazla kelime seç.
 
 ## Proje yapısı
