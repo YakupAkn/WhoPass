@@ -1,6 +1,6 @@
 ; WhoPass kurulum betiği (Inno Setup 6). build.ps1 tarafından derlenir.
 #ifndef AppVersion
-  #define AppVersion "1.1.1"
+  #define AppVersion "1.2.0"
 #endif
 
 [Setup]
@@ -34,8 +34,10 @@ Source: "dist\WhoPass\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-; Menü (web + komut satırı seçimi)
+; Uygulama penceresi (web arayüzü ve komut satırı buradan açılır)
 Name: "{group}\WhoPass"; Filename: "{app}\WhoPass.exe"; WorkingDir: "{userdocs}"
+; Doğrudan komut satırı menüsü
+Name: "{group}\WhoPass (Komut satırı)"; Filename: "{app}\WhoPass.exe"; Parameters: "cli-menu"; WorkingDir: "{userdocs}"
 ; Doğrudan web arayüzü
 Name: "{group}\WhoPass (Web arayüzü)"; Filename: "{app}\WhoPass.exe"; Parameters: "web"; WorkingDir: "{userdocs}"
 Name: "{autodesktop}\WhoPass"; Filename: "{app}\WhoPass.exe"; WorkingDir: "{userdocs}"; Tasks: desktopicon

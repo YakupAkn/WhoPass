@@ -1,11 +1,15 @@
 """WhoPass tek giriş noktası (WhoPass.exe).
 
-  WhoPass.exe                 menü: web arayüzü ve komut satırı arasında geçiş
+  WhoPass.exe                 uygulama penceresi: web arayüzü ve komut satırı buradan açılır
+  WhoPass.exe menu            eski metin menüsü (terminalde)
+  WhoPass.exe cli-menu        yalnızca komut satırı menüsü (--dir, --lang)
   WhoPass.exe web             yalnızca web arayüzü (--dir, --port, --no-browser)
   WhoPass.exe .env            komut satırı (cli.py ile aynı seçenekler)
   WhoPass.exe --git
   WhoPass.exe --version
 """
+import os
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -56,6 +60,12 @@ class WebSunucu:
         webbrowser.open(self.url)
         return self.url
 
+    def yeni_baglanti(self) -> str:
+        """Tarayıcıyı açmadan yeni, tek kullanımlık giriş bağlantısı üretir."""
+        import app
+        self.url = app.yeni_giris_adresi(self.server)
+        return self.url
+
     def kapat(self) -> None:
         if self.server:
             self.server.shutdown()
@@ -82,7 +92,8 @@ def _cli_calistir(args: list, lang: str) -> None:
         pass
 
 
-def cli_menu(proje: Path, lang: str, web: WebSunucu) -> None:
+def cli_menu(proje: Path, lang: str, web: WebSunucu = None) -> None:
+    """web None ise menü uygulama penceresinden ayrı bir konsolda çalışıyordur."""
     t = lambda k, **kw: i18n.t(lang, k, **kw)  # noqa: E731
     while True:
         print(f"\n== {t('cli_title')} ==  ({proje})")
@@ -91,8 +102,9 @@ def cli_menu(proje: Path, lang: str, web: WebSunucu) -> None:
         print(f"  3) {t('cli_git')}")
         print(f"  4) {t('cli_gen_random')}")
         print(f"  5) {t('cli_gen_phrase')}")
-        print(f"  6) {t('cli_web')}")
-        print(f"  0) {t('cli_back')}")
+        if web is not None:
+            print(f"  6) {t('cli_web')}")
+        print(f"  0) {t('cli_back') if web is not None else t('cli_close')}")
         secim = _sor(f"{t('menu_prompt')}: ")
         print()
         if secim == "1":
@@ -109,7 +121,7 @@ def cli_menu(proje: Path, lang: str, web: WebSunucu) -> None:
             _cli_calistir(["--generate", "random"], lang)
         elif secim == "5":
             _cli_calistir(["--generate", "phrase"], lang)
-        elif secim == "6":
+        elif secim == "6" and web is not None:
             _web_ac(web, proje, lang)
         elif secim == "0":
             return
@@ -171,17 +183,99 @@ def menu(proje: Path) -> int:
         web.kapat()
 
 
+def _secenekler(argv: list) -> tuple:
+    """cli-menu / gui için --dir ve --lang seçeneklerini okur."""
+    proje, lang = Path.cwd(), "tr"
+    it = iter(argv)
+    for a in it:
+        if a == "--dir":
+            p = Path(next(it, ".")).expanduser()
+            proje = p.resolve() if p.is_dir() else proje
+        elif a == "--lang":
+            lang = next(it, "tr")
+    return proje, (lang if lang in i18n.LANGS else "tr")
+
+
+def _konsol_yalniz_bizim() -> bool:
+    """Windows: konsol penceresi yalnızca bu program için mi açıldı (çift tıklama)?"""
+    try:
+        import ctypes
+        liste = (ctypes.c_uint * 8)()
+        adet = ctypes.windll.kernel32.GetConsoleProcessList(liste, 8)
+    except Exception:
+        return False
+    # Tek dosya exe'de önyükleyici de aynı konsola bağlıdır.
+    tek_dosya = getattr(sys, "frozen", False) and \
+        Path(getattr(sys, "_MEIPASS", "")).resolve() != Path(sys.executable).resolve().parent
+    return adet <= (2 if tek_dosya else 1)
+
+
+def _konsolu_gizle() -> None:
+    try:
+        import ctypes
+        hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+        if hwnd:
+            ctypes.windll.user32.ShowWindow(hwnd, 0)
+    except Exception:
+        pass
+
+
+def _kendi_komutum() -> list:
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    return [sys.executable, str(Path(__file__).resolve())]
+
+
+def _pencere(proje: Path, lang: str) -> int:
+    """Uygulama penceresini açar; açılamazsa (tkinter/ekran yok) metin menüsüne döner."""
+    try:
+        import gui
+        pencere = gui.WhoPassPencere(proje, lang, WebSunucu())
+    except Exception:
+        if sys.stdin and sys.stdin.isatty():
+            return menu(proje)
+        return cli.main([])
+    return pencere.calistir()
+
+
+def uygulamayi_baslat() -> int:
+    proje = Path.cwd()
+    if os.name == "nt":
+        if _konsol_yalniz_bizim():          # Başlat menüsü / çift tıklama: konsolu gizle
+            _konsolu_gizle()
+            return _pencere(proje, "tr")
+        # Terminalden çalıştırıldı: pencereyi ayrı süreçte aç, terminali hemen geri ver.
+        bayrak = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen(_kendi_komutum() + ["gui", "--dir", str(proje)], creationflags=bayrak,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True)
+        print(i18n.t("tr", "gui_started"))
+        return 0
+    return _pencere(proje, "tr")
+
+
 def main(argv=None) -> int:
     _utf8_konsol()
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("web", "--web"):
         import app
         return app.web_main(argv[1:])
+    if argv and argv[0] == "gui":
+        return _pencere(*_secenekler(argv[1:]))
+    if argv and argv[0] == "menu":
+        return menu(_secenekler(argv[1:])[0])
+    if argv and argv[0] == "cli-menu":
+        proje, lang = _secenekler(argv[1:])
+        try:
+            cli_menu(proje, lang)
+        except KeyboardInterrupt:
+            pass
+        return 0
     if argv:
         return cli.main(argv)
     if not sys.stdin or not sys.stdin.isatty():
         return cli.main([])            # etkileşimsiz (boru/CI): klasördeki .env* dosyalarını tara
-    return menu(Path.cwd())
+    return uygulamayi_baslat()
 
 
 if __name__ == "__main__":

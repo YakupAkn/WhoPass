@@ -24,32 +24,26 @@ pip install -r requirements.txt
 
 Bütün `.py` dosyaları aynı klasörde durmalıdır.
 
-## Üç kullanım şekli
+## Kullanım şekilleri
 
 | Yol | Nasıl |
 |---|---|
-| **Tek program (önerilen)** | `python whopass.py` ya da Windows'ta `WhoPass.exe`: menüden web arayüzü ile komut satırı arasında geçiş yaparsın. |
+| **Uygulama penceresi (önerilen)** | `WhoPass.exe` ya da `python whopass.py`: pencereden web arayüzünü ve komut satırını açarsın. |
 | Yalnızca web | `python app.py` ya da `WhoPass.exe web` |
-| Yalnızca komut satırı | `python cli.py ...` ya da `WhoPass.exe .env` |
+| Yalnızca komut satırı menüsü | `WhoPass.exe cli-menu` (Başlat menüsünde "WhoPass (Komut satırı)") |
+| Tek komut | `python cli.py ...` ya da `WhoPass.exe .env` |
 
-## Menü (WhoPass.exe / whopass.py)
+## Uygulama penceresi
 
-Argümansız çalıştırınca menü açılır:
+Argümansız çalıştırınca WhoPass penceresi açılır:
 
-```
-=== WhoPass 1.1.1 ===
-Proje klasörü: C:\Projeler\WhoPass
-  1) Web arayüzünü aç
-  2) Komut satırı modu
-  4) Proje klasörünü değiştir
-  5) Switch to English
-  0) Çıkış
-```
+- **Web arayüzü:** "Tarayıcıda aç" web arayüzünü başlatır ve tarayıcıda açar. Sunucu pencere açık kaldığı sürece arka planda çalışır. "Kapat" sunucuyu durdurur. "Bağlantıyı kopyala" yeni bir tek kullanımlık giriş bağlantısını panoya kopyalar (5 dakika geçerli).
+- **Komut satırı:** "Komut satırını aç" ayrı bir konsol penceresi açar: tek parola, `.env` dosyaları, Git geçmişi ve parola üretme. Konsolu kapatınca uygulama penceresi açık kalır, komut satırını istediğin kadar yeniden açabilirsin.
+- **Proje klasörü:** "Değiştir…" ile seçilir. "Proje .env" ve "Git geçmişi" bu klasörde çalışır. Varsayılan, programı çalıştırdığın klasördür.
+- **Dil:** Alttaki "English / Türkçe" düğmesi.
+- **Çıkış:** Pencereyi kapatınca web sunucusu da kapanır (çalışıyorsa onay sorulur).
 
-- **Web arayüzü arka planda çalışır.** Açtıktan sonra menüde kalıp komut satırı işlemlerini de yapabilirsin. Kapatmak için menüde "Web sunucusunu kapat" seçeneği çıkar.
-- **Komut satırı modu** alt menüsünde tek parola, klasördeki `.env` dosyaları, Git geçmişi, parola üretme ve web arayüzünü açma var.
-- **Proje klasörü** varsayılan olarak programı çalıştırdığın klasördür. "Proje .env" ve "Git geçmişi" bu klasörde çalışır. Menüden ya da `--dir` ile değiştirilir.
-- Argüman verirsen menü açılmaz: `WhoPass.exe web`, `WhoPass.exe .env`, `WhoPass.exe --git`.
+Terminalde argümansız `WhoPass` yazarsan pencere ayrı olarak açılır ve terminal hemen geri gelir. Eski metin menüsü için `WhoPass menu` yaz. Argüman verirsen pencere açılmaz: `WhoPass.exe web`, `WhoPass.exe .env`, `WhoPass.exe --git`.
 
 ## Web arayüzü
 
@@ -164,7 +158,7 @@ Sızmış parola varsa komut `1` ile çıkar ve pipeline başarısız olur.
 Windows'ta `build.bat` (ya da `.\build.ps1`) çalıştırınca derleme otomatik yapılır. Python 3.9+ kurulu olmalıdır.
 
 ```powershell
-.\build.bat                  # dist\WhoPass\WhoPass.exe + installer\WhoPass-Setup-1.1.1.exe
+.\build.bat                  # dist\WhoPass\WhoPass.exe + installer\WhoPass-Setup-1.2.0.exe
 .\build.bat -OneFile         # tek dosya: dist\WhoPass.exe (taşınabilir)
 .\build.bat -NoInstaller     # kurulum dosyasını atla
 ```
@@ -218,7 +212,8 @@ Bu uygulama bir sunucuya açılmak için tasarlanmadı. `host` değerini `127.0.
 ## Proje yapısı
 
 ```
-whopass.py            Tek giriş noktası: menü, web ve komut satırı (WhoPass.exe)
+whopass.py            Tek giriş noktası: pencere, menü, web ve komut satırı (WhoPass.exe)
+gui.py                Uygulama penceresi (tkinter)
 app.py                Web arayüzü (Flask)
 cli.py                Komut satırı
 core.py               Sızıntı kontrolü, güç analizi, tarama, Git, üretici, dışa aktarma

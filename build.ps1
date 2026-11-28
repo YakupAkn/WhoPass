@@ -17,8 +17,11 @@ $py = ".\.venv-build\Scripts\python.exe"
 & $py -m pip install --upgrade pip --quiet
 & $py -m pip install -r requirements.txt pyinstaller --quiet
 
+# Konsol uygulaması olarak derlenir (terminalden "WhoPass .env" çıktısı için gerekli).
+# Çift tıklamayla açılınca konsol gizlenir ve uygulama penceresi (tkinter) görünür.
 $pyArgs = @("--noconfirm", "--clean", "--name", "WhoPass", "--console",
-            "--collect-data", "certifi", "--exclude-module", "tkinter")
+            "--collect-data", "certifi", "--hidden-import", "gui",
+            "--add-data", "assets\whopass.ico;assets")
 if ($OneFile) { $pyArgs += "--onefile" }
 if (Test-Path assets\whopass.ico) { $pyArgs += @("--icon", "assets\whopass.ico") }
 & $py -m PyInstaller @pyArgs whopass.py
