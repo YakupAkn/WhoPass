@@ -8,7 +8,14 @@
 <meta property="og:title" content="WhoPass">
 <meta property="og:description" content="Parolan sızdı mı? Bilgisayarından çıkmadan öğren.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="icon-180.png">
+<meta property="og:image" content="https://yakupakn.github.io/WhoPass/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://yakupakn.github.io/WhoPass/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="WhoPass">
+<meta name="twitter:description" content="Parolan sızdı mı? Bilgisayarından çıkmadan öğren.">
+<meta name="twitter:image" content="https://yakupakn.github.io/WhoPass/social-card.png">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" type="image/png" href="icon-64.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -424,8 +431,10 @@ WhoPass .env --format json &gt; rapor.json</pre>
 
   async function surumGetir() {
     try {
-      const onbellek = sessionStorage.getItem("whopass-surum");
-      if (onbellek) { surum = JSON.parse(onbellek); surumDurum = "tamam"; return; }
+      const onbellek = JSON.parse(sessionStorage.getItem("whopass-surum") || "null");
+      if (onbellek && onbellek.surum && Date.now() - onbellek.zaman < 10 * 60 * 1000) {
+        surum = onbellek.surum; surumDurum = "tamam"; return;
+      }
     } catch {}
     try {
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
@@ -437,7 +446,7 @@ WhoPass .env --format json &gt; rapor.json</pre>
         dosyalar: (j.assets || []).map(a => ({ name: a.name, size: a.size, url: a.browser_download_url, digest: a.digest || "" })),
       };
       surumDurum = "tamam";
-      try { sessionStorage.setItem("whopass-surum", JSON.stringify(surum)); } catch {}
+      try { sessionStorage.setItem("whopass-surum", JSON.stringify({ zaman: Date.now(), surum })); } catch {}
     } catch {
       surumDurum = "hata";
     }

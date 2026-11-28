@@ -1,0 +1,103 @@
+# Sürüm yayınlama: "v1.4.0" gibi bir etiket gönderince Windows'ta derler ve
+# GitHub Releases'e yükler. Açıklama surumler/<etiket>.md dosyasından alınır
+# (ör. surumler/v1.4.0.md); dosya yoksa commit listesinden otomatik yazılır. Açılış sayfası (docs/index.html) dosyaları bu sabit
+# adlarla bulur, bu yüzden adları değiştirirsen docs/index.html'deki PAKETLER'i de güncelle.
+#
+#   git tag v1.4.0 && git push origin v1.4.0
+#
+# Elle tetiklemek için: Actions > Release > Run workflow (yalnızca derler, yayınlamaz).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Etiket ile core.VERSION aynı mı?
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path core.py -Pattern 'VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Etiket ${{ github.ref_name }} ama core.py VERSION = $v" }
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Klasörlü derleme + kurulum dosyası
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Taşınabilir tek dosya
+        shell: pwsh
+        run: .\build.ps1 -OneFile
+
+      - name: Dosyaları sabit adlarla topla
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item (Get-ChildItem installer\WhoPass-Setup-*.exe | Select-Object -First 1).FullName out\WhoPass-Setup-windows-x64.exe
+          Copy-Item dist\WhoPass.exe out\WhoPass-portable-windows-x64.exe
+          $satirlar = Get-ChildItem out -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+          $satirlar | Set-Content -Encoding ascii out\SHA256SUMS.txt
+          Get-Content out\SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whopass-windows
+          path: out/*
+
+      - name: Sürüm açıklaması
+        if: startsWith(github.ref, 'refs/tags/')
+        id: notlar
+        shell: pwsh
+        run: |
+          $f = "surumler/${{ github.ref_name }}.md"
+          if (Test-Path $f) { "yol=$f" >> $env:GITHUB_OUTPUT } else { Write-Host "$f yok, otomatik açıklama kullanılacak" }
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: WhoPass ${{ github.ref_name }}
+          files: out/*
+          body_path: ${{ steps.notlar.outputs.yol }}
+          generate_release_notes: true
+
+      # Release daha önce başka biçimde oluşmuşsa (elle açılmış, eski etiketten kalmış)
+      # yukarıdaki adım başlık/açıklamayı güncellemeyebilir. Burada zorlanır ve doğrulanır;
+      # hatalıysa iş akışı kırmızı olur, böylece sorun sessizce geçmez.
+      - name: Release başlığını ve açıklamasını zorla + doğrula
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $f = "surumler/$tag.md"
+          $notVar = Test-Path $f
+          if ($notVar) {
+            gh release edit $tag --title "WhoPass $tag" --notes-file $f
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit başarısız oldu" }
+          }
+          $json = gh release view $tag --json name,body,isDraft
+          if ($LASTEXITCODE -ne 0) { throw "gh release view başarısız oldu" }
+          $r = $json | ConvertFrom-Json
+          Write-Host "Başlık: $($r.name) | taslak: $($r.isDraft) | açıklama uzunluğu: $($r.body.Length)"
+          if ($r.isDraft) { throw "Release taslak durumunda kalmış" }
+          if ($r.name -ne "WhoPass $tag") { throw "Release başlığı beklenen gibi değil: '$($r.name)'" }
+          if ($notVar -and [string]::IsNullOrWhiteSpace($r.body)) { throw "$f var ama release açıklaması boş" }
