@@ -1,0 +1,16 @@
+# Gizli dosyalar (sırlar asla commit edilmesin)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.venv-build/
+
+# Derleme çıktıları
+build/
+dist/
+installer/
+*.spec

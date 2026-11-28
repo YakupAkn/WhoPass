@@ -225,5 +225,3 @@ build.bat / build.ps1 exe ve kurulum dosyası derleme betiği (Windows)
 installer.iss         Inno Setup kurulum betiği
 assets/whopass.ico    Uygulama simgesi
 ```
-#   W h o P a s s  
- 
